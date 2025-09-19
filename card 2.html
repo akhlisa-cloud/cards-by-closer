@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cards by Closer</title>
+<style>
+body {
+  margin: 0;
+  height: 100vh;
+  background: #476f8f;
+  font-family: sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+}
+
+.upload-bar {
+  margin: 10px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  z-index: 500;
+  color: white;
+}
+
+.card-container {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  perspective: 1500px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: visible;
+}
+
+.track-wrapper {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: visible;
+}
+
+.card-track {
+  display: flex;
+  position: absolute;
+  top: 50%;
+  left: 54%;
+  transform: translate(-50%, -50%);
+}
+
+.card {
+  width: 180px;
+  height: 250px;
+  margin: 0 -30px;
+  transform-origin: bottom center;
+  flex-shrink: 0;
+  cursor: pointer;
+  position: relative;
+  transition: transform 0.6s ease, opacity 0.6s ease;
+}
+
+.card-inner {
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.6s ease;
+  border-radius: 15px;
+  position: relative;
+}
+
+.card.reveal .card-inner {
+  transform: rotateY(180deg);
+}
+
+.card.reveal {
+  position: fixed;
+  top: 100%;
+  left: 54%;
+  transform: translate(-50%, -50%) scale(2.7) !important;
+  z-index: 999;
+}
+
+.card-front, .card-back {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border-radius: 15px;
+  backface-visibility: hidden;
+  overflow: hidden;
+  box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+}
+
+.card-front img, .card-back img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.card-back {
+  transform: rotateY(180deg);
+}
+
+.continue-btn {
+  padding: 12px 25px;
+  font-size: 16px;
+  border: none;
+  border-radius: 10px;
+  background: #4CAF50;
+  color: white;
+  cursor: pointer;
+  position: fixed;
+  bottom: 30px;
+  right: 30px;
+  display: none;
+  z-index: 300;
+}
+
+#reshuffleBtn {
+  background: #2196F3;
+  right: 150px;
+  display: block;
+  position: fixed;
+  bottom: 30px;
+  z-index: 300;
+}
+
+#speedSlider {
+  width: 150px;
+}
+</style>
+</head>
+<body>
+
+<div class="upload-bar">
+  <label>Speed: <span id="speedValue">0.8</span></label>
+  <input type="range" id="speedSlider" min="0.1" max="3" step="0.1" value="0.8">
+</div>
+
+<div class="card-container">
+  <div class="track-wrapper">
+    <div class="card-track" id="cardTrack"></div>
+  </div>
+  <button class="continue-btn" id="continueBtn" disabled>Continue</button>
+  <button class="continue-btn" id="reshuffleBtn">Reshuffle</button>
+</div>
+
+<audio id="revealSound" src="reveal.mp3"></audio>
+
+<script>
+const track = document.getElementById('cardTrack');
+const continueBtn = document.getElementById('continueBtn');
+const reshuffleBtn = document.getElementById('reshuffleBtn');
+const speedSlider = document.getElementById('speedSlider');
+const speedValue = document.getElementById('speedValue');
+const revealSound = document.getElementById('revealSound');
+
+let coverImg = "cover.jpg"; 
+let backImgs = [];
+for(let i=1; i<=99; i++){
+  backImgs.push(`back-${i}.jpg`);
+}
+
+let cards = [];
+let activeCard = null;
+let offset = 0;
+let isPaused = false;
+let speed = parseFloat(speedSlider.value);
+
+const totalCards = 10;
+const cardWidth = 180;
+const overlap = 30;
+
+speedSlider.addEventListener('input', ()=>{
+  speed = parseFloat(speedSlider.value);
+  speedValue.textContent = speed.toFixed(1);
+});
+
+function generateCards(){
+  track.innerHTML = '';
+  cards = [];
+  for(let i=0;i<totalCards;i++){
+    const card = document.createElement('div');
+    card.className = 'card';
+    const inner = document.createElement('div');
+    inner.className = 'card-inner';
+    const front = document.createElement('div');
+    front.className = 'card-front';
+    front.innerHTML = `<img src="${coverImg}">`;
+    const back = document.createElement('div');
+    back.className = 'card-back';
+    back.innerHTML = `<img src="${backImgs[i] || 'https://via.placeholder.com/180x250?text=BACK'}">`;
+    inner.appendChild(front);
+    inner.appendChild(back);
+    card.appendChild(inner);
+
+    card.addEventListener('click', ()=>{
+      if(!isPaused){
+        activeCard = card;
+        card.classList.add('reveal');
+        revealSound.play();
+        continueBtn.style.display = 'block';
+        continueBtn.disabled = false;
+        isPaused = true;
+      }
+    });
+
+    track.appendChild(card);
+    cards.push(card);
+  }
+  updatePositions();
+}
+
+function updatePositions(){
+  cards.forEach((c,i)=>{
+    const pos = i - Math.floor(totalCards/2);
+    const scale = 1 - Math.abs(pos)*0.1;
+    const zIndex = 100 - Math.abs(pos);
+    c.style.transform = `translateX(${pos*(cardWidth-overlap)}px) scale(${scale})`;
+    c.style.zIndex = zIndex;
+    c.style.opacity = 1;
+  });
+}
+
+function animate(){
+  if(!isPaused){
+    offset -= speed;
+    track.style.transform = `translate(-50%, -50%) translateX(${offset}px)`;
+    const firstCard = cards[0];
+    const threshold = -(cardWidth-overlap);
+    if(offset <= threshold){
+      track.appendChild(firstCard);
+      cards.push(cards.shift());
+      offset -= threshold;
+      updatePositions();
+    }
+  }
+  requestAnimationFrame(animate);
+}
+
+generateCards();
+animate();
+
+continueBtn.addEventListener('click', ()=>{
+  if(activeCard) activeCard.classList.remove('reveal');
+  activeCard = null;
+  continueBtn.style.display = 'none';
+  isPaused = false;
+});
+
+reshuffleBtn.addEventListener('click', ()=>{
+  // efek bouncy 2x
+  cards.forEach(c=>{
+    c.style.transition = 'transform 0.2s ease, opacity 0.2s ease';
+    c.style.transform += ' translateY(-40px)';
+    c.style.opacity = 0.5;
+  });
+
+  setTimeout(()=>{
+    cards.forEach(c=>{
+      c.style.transform = c.style.transform.replace(' translateY(-40px)',' translateY(15px)');
+    });
+  }, 200);
+
+  setTimeout(()=>{
+    cards.forEach(c=>{
+      c.style.transform = c.style.transform.replace(' translateY(15px)',' translateY(-20px)');
+    });
+  }, 400);
+
+  setTimeout(()=>{
+    cards.forEach(c=>{
+      c.style.transform = c.style.transform.replace(' translateY(-20px)',' translateY(10px)');
+    });
+  }, 600);
+
+  setTimeout(()=>{
+    cards.forEach(c=>{
+      c.style.transform = c.style.transform.replace(' translateY(10px)',' translateY(0)');
+      c.style.opacity = 1;
+    });
+  }, 800);
+
+  setTimeout(()=>{
+    backImgs.sort(()=>Math.random()-0.5);
+    generateCards();
+  }, 900);
+});
+</script>
+
+</body>
+</html>
